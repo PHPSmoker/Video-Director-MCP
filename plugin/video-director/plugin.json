@@ -1,0 +1,12 @@
+{
+  "name": "video-director",
+  "displayName": "AI Video Director",
+  "description": "AI video director and editor powered by EventCut Studio and Video Montage Studio: analyzes long movies or clip folders via audio/scene highlight detection and visual storyboards, trims the best moments, and renders polished compilations with transitions, Impact FX, SFX, and continuous music.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Zrób dynamiczny 45-sekundowy klip z najlepszych momentów mojego długiego nagrania i dodaj podkład muzyczny",
+    "Przejrzyj folder z moimi krótkimi klipami, przytnij najlepsze fragmenty i zmontuj TikToka 9:16 z płynnymi przejściami",
+    "Wykryj najbardziej emocjonujące momenty w moim filmie i pokaż mi storyboard do zatwierdzenia przed montażem"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "video-director-mcp": {
+      "command": "C:\\path\\to\\Video-Director-MCP\\.venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\path\\to\\Video-Director-MCP\\server.py"
+      ],
+      "env": {
+        "PYTHONUTF8": "1",
+        "VIDEO_TRIMMER_DIR": "C:\\path\\to\\Video-Trimmer",
+        "VIDEO_MONTAGE_DIR": "C:\\path\\to\\Video-Montage"
+      }
+    }
+  }
+}
