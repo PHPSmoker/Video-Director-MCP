@@ -42,7 +42,8 @@ mcp = MCPServer(
     name="video-director-mcp",
     instructions=(
         "AI Video Director MCP server integrating local EventCut Studio (trimming) "
-        "and Video Montage Studio (xfade compilation + continuous background music). "
+        "and Video Montage Studio (xfade compilation, Impact FX + SFX, Kinetic Song Lyrics "
+        "with Whisper AI / LRC / SRT, and continuous background music). "
         "Always inspect generated storyboard JPGs with read_file before deciding final cuts."
     ),
     log_level="WARNING",
@@ -268,7 +269,7 @@ def batch_trim_clips(
 
 @mcp.tool()
 def list_montage_options() -> dict[str, Any]:
-    """Zwraca listę wszystkich 30+ przejść xfade, presetów rozdzielczości (16:9, 9:16, 1:1, auto), trybów dopasowania (blur/crop/pad) i jakości z Video Montage Studio."""
+    """Zwraca listę wszystkich 30+ przejść xfade, efektów Impact FX & SFX, 7 stylów Kinetic Lyrics, presetów rozdzielczości (16:9, 9:16, 1:1, auto), trybów dopasowania (blur/crop/pad) i jakości z Video Montage Studio."""
     return _list_montage_options()
 
 
@@ -332,10 +333,37 @@ def render_montage(
     music_fade_in: float = Field(default=1.2, ge=0.0, le=10.0, description="Fade-in muzyki (s)."),
     music_fade_out: float = Field(default=2.0, ge=0.0, le=10.0, description="Fade-out muzyki na końcu (s)."),
     random_seed: int | None = Field(default=None, description="Opcjonalne ziarno losowości dla powtarzalnych przejść."),
+    lyrics_enabled: bool = Field(
+        default=False,
+        description="Czy wypalić na wideo kinetyczny tekst piosenki zsynchronizowany z muzyką (Kinetic Lyrics).",
+    ),
+    lyrics_mode: Literal["auto", "manual"] = Field(
+        default="auto",
+        description="'auto' = automatyczne rozpoznawanie słów z muzyki przez Whisper AI; 'manual' = własny tekst/LRC/SRT/cues.",
+    ),
+    lyrics_style: Literal["text_cutout", "light_drift", "kinetic_bold", "neon_glow", "glass_cinema", "karaoke_highlight", "minimal_clean"] = Field(
+        default="text_cutout",
+        description="Styl kinetycznych napisów piosenki (domyślnie 'text_cutout' = ciemny kadr poza napisami, wielkie litery płyną przez środek pokazując naturalny kolor klipu).",
+    ),
+    lyrics_position: Literal["upper", "center", "lower"] = Field(
+        default="upper",
+        description="Pozycja napisów na ekranie ('upper' = góra-środek, 'center' = środek, 'lower' = dół-środek).",
+    ),
+    lyrics_accent_color: Literal["white", "cyan", "magenta", "gold", "violet", "lime", "red"] = Field(
+        default="cyan",
+        description="Kolor akcentu / poświaty napisów.",
+    ),
+    lyrics_scale: float = Field(default=1.0, ge=0.6, le=1.6, description="Mnożnik wielkości czcionki napisów (0.6–1.6)."),
+    lyrics_offset: float = Field(default=0.0, ge=-3.0, le=3.0, description="Przesunięcie synchronizacji napisów w sekundach."),
+    lyrics_language: str | None = Field(default=None, description="Opcjonalny język piosenki dla AI (np. 'en', 'pl')."),
+    lyrics_prompt: str | None = Field(default=None, description="Opcjonalna podpowiedź tekstu refrenu dla lepszej dokładności Whispera."),
+    lyrics_text: str | None = Field(default=None, description="Opcjonalny tekst ręczny (format 'start-end | słowo', LRC lub SRT)."),
 ) -> dict[str, Any]:
     """
     Renderuje gotowy klip / kompilację MP4 za pomocą silnika Video Montage Studio (Video-Montage).
-    Automatycznie obsługuje batching powyżej 12 klipów, efekty Impact FX + SFX oraz jeden ciągły podkład muzyczny.
+    Automatycznie obsługuje batching powyżej 12 klipów, efekty Impact FX + SFX,
+    kinetyczne napisy piosenki (Kinetic Lyrics: AI Whisper auto-sync lub ręczne LRC/SRT w 7 stylach)
+    oraz jeden ciągły podkład muzyczny.
     """
     return render_montage_video(
         clips=[c.model_dump() for c in clips],
@@ -358,6 +386,16 @@ def render_montage(
         music_fade_in=music_fade_in,
         music_fade_out=music_fade_out,
         random_seed=random_seed,
+        lyrics_enabled=lyrics_enabled,
+        lyrics_mode=lyrics_mode,
+        lyrics_style=lyrics_style,
+        lyrics_position=lyrics_position,
+        lyrics_accent_color=lyrics_accent_color,
+        lyrics_scale=lyrics_scale,
+        lyrics_offset=lyrics_offset,
+        lyrics_language=lyrics_language,
+        lyrics_prompt=lyrics_prompt,
+        lyrics_text=lyrics_text,
     )
 
 
@@ -379,9 +417,9 @@ def preview_montage_result(
 
 @mcp.tool()
 def open_output_folder(
-    path: str = Field(description="Ścieżka do pliku wynikowego MP4 lub folderu do otwarcia w Eksploratorze Windows."),
+    path: str = Field(description="Ścieżka do pliku wynikowego MP4 lub folderu do otwarcia w systemowym menedżerze plików."),
 ) -> dict[str, Any]:
-    """Otwiera folder wynikowy (lub zaznacza gotowy plik MP4) w Eksploratorze Windows."""
+    """Otwiera folder wynikowy (lub zaznacza gotowy plik MP4) w systemowym menedżerze plików (Explorer / Finder / xdg-open)."""
     return open_in_explorer(target_path=path)
 
 

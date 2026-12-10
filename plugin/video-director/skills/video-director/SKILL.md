@@ -4,14 +4,15 @@ description: >-
   AI Video Director & Editor workflow powered by video-director-mcp (EventCut Studio +
   Video Montage Studio). Use whenever the user wants to turn a long feature/gameplay/event
   video into a short highlight clip, or select, trim, and assemble multiple short clips into
-  a compilation, TikTok, Reels, Shorts, or YouTube montage with smooth transitions and music.
+  a compilation, TikTok, Reels, Shorts, or YouTube montage with smooth transitions,
+  Impact FX & SFX, Kinetic Song Lyrics (Whisper AI / LRC / SRT), and music.
 ---
 
 # AI Video Director (`video-director`)
 
 Masz dostęp do serwera MCP `video-director-mcp`, który spina lokalne silniki:
 - **EventCut Studio** (`Video-Trimmer`) — szybkie próbkowanie, klatki kluczowe, cięcie `precise` (co do klatki, CRF 15) i `lossless` (`-c copy`).
-- **Video Montage Studio** (`Video-Montage`) — montaż kompilacji z 30+ przejściami `xfade`, `acrossfade`, efektami punktowymi **Impact FX** (`super_impact`, `lens_flare`, `punch_shake`, `shockwave`, `rgb_glitch`, `slowmo_hit` + zsynchronizowane dźwięki SFX `whoosh_boom`, `boom`, `hit`, `laser_pop`, `slowmo_drop`), ciągłym podkładem muzycznym, formatami `16:9` / `9:16` / `1:1` / `auto`, trybami dopasowania `blur` / `crop` / `pad` i automatycznym batchingiem > 12 klipów.
+- **Video Montage Studio** (`Video-Montage`) — montaż kompilacji z 30+ przejściami `xfade`, `acrossfade`, efektami punktowymi **Impact FX** (`super_impact`, `lens_flare`, `punch_shake`, `shockwave`, `rgb_glitch`, `slowmo_hit` + zsynchronizowane dźwięki SFX `whoosh_boom`, `boom`, `hit`, `laser_pop`, `slowmo_drop`), **kinetycznymi napisami piosenki (Kinetic Lyrics)** z automatyczną synchronizacją słów przez AI (`faster-whisper`) lub ręcznym LRC/SRT w 7 stylach (`text_cutout`, `light_drift`, `kinetic_bold`, `neon_glow`, `glass_cinema`, `karaoke_highlight`, `minimal_clean`), ciągłym podkładem muzycznym, formatami `16:9` / `9:16` / `1:1` / `auto`, trybami dopasowania `blur` / `crop` / `pad` i automatycznym batchingiem > 12 klipów.
 - **Analizator AI** — detekcja highlightów (skoki audio + zmiany scen), analiza energii muzyki (dropy) oraz generowanie **storyboardów z wypalonymi timestampami**, które **zawsze oglądasz narzędziem `read_file`**, aby wybierać ujęcia świadomie (oczami, a nie na ślepo!).
 
 ---
@@ -58,6 +59,19 @@ Stosuj, gdy użytkownik daje 1 (lub kilka) długich nagrań (np. mecz, stream z 
    - **Efekty punktowe Impact FX (`effects` w obiekcie klipu)**:
      - W kluczowych momentach akcji (np. moment uderzenia piłki, strzał, gol) obejrzyj zbliżony storyboard klipu (`extract_storyboard`), ustal dokładną sekundę kontaktu (`time` względem początku przyciętego klipu) i pozycję piłki/akcji `(x, y)` w skali `0.0–1.0`.
      - Dodaj efekt w polu `effects`: np. `super_impact` (combo: rozbłysk + fala uderzeniowa + punch zoom + shake + `whoosh_boom`), `lens_flare`, `punch_shake`, `shockwave`, `rgb_glitch` lub `slowmo_hit` (z `slowmo_drop`). Najlepiej stosować 1 mocny efekt na kluczowe ujęcie.
+   - **Kinetyczne napisy piosenki (`lyrics_*`)**:
+     - Gdy użytkownik chce tekst piosenki na wideo (viral edit / Shorts / TikTok / AMV), ustaw `lyrics_enabled=True`:
+       - `lyrics_mode="auto"` automatycznie rozpoznaje słowa z podkładu muzycznego przez lokalny `faster-whisper` (podaj `lyrics_language` np. `"en"` / `"pl"` oraz opcjonalnie `lyrics_prompt` z fragmentem refrenu dla idealnej pisowni).
+       - `lyrics_mode="manual"` parsuje gotowy tekst w `lyrics_text` (format `start-end | tekst`, LRC lub SRT).
+     - Dobierz `lyrics_style` do klimatu montażu:
+       - `text_cutout` (domyślny) — ciemny, nastrojowy kadr poza napisami, wielkie litery płyną przez środek odsłaniając naturalny kolor klipu.
+       - `light_drift` — lekko przyciemniony kadr z winietą i świetliste napisy w trybie Screen przesuwające się w bok.
+       - `kinetic_bold` — wielkie, dynamiczne ALL-CAPS (1–2 słowa naraz, styl viral Shorts/RL edit).
+       - `neon_glow` — dwuwarstwowy blask z kolorową poświatą (`lyrics_accent_color`).
+       - `glass_cinema` — duże, półprzezroczyste litery wtapiające się w obraz.
+       - `karaoke_highlight` — frazy 3–4 słów z podświetlaniem aktualnie śpiewanego wyrazu.
+       - `minimal_clean` — czysta, estetyczna typografia z miękkim fade.
+     - Pozycja (`lyrics_position`): `"upper"` dla gier (nie zasłania akcji), `"center"` dla mocnych editów (szczególnie `text_cutout` / `light_drift`), `"lower"` nad opisem TT/YT. W razie potrzeby skoryguj timing przez `lyrics_offset` (`-3.0` do `3.0` s) i rozmiar przez `lyrics_scale` (`0.6–1.6`).
 7. **Weryfikacja wizualna (`preview_montage_result`)**:
    - Wygeneruj storyboard z gotowego MP4 i obejrzyj przez `read_file`, upewniając się, że kadrowanie, proporcje i przejścia wyglądają czysto.
    - Podaj użytkownikowi klikalny link do gotowego pliku oraz krótkie podsumowanie (długość, użyte ujęcia, muzyka) i zaproponuj ewentualne poprawki lub otwarcie folderu (`open_output_folder`).

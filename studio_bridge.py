@@ -33,6 +33,7 @@ def get_studio_health() -> dict[str, Any]:
     video_engine, ffmpeg_utils, montage_engine = load_engines()
     ffmpeg_path, ffprobe_path = ffmpeg_utils.find_ffmpeg_binaries()
     ffmpeg_version = ffmpeg_utils.get_ffmpeg_version()
+    whisper_check = getattr(montage_engine, "is_whisper_available", None)
     return {
         "status": "ok",
         "trimmer_app_dir": str(TRIMMER_APP_DIR),
@@ -43,9 +44,12 @@ def get_studio_health() -> dict[str, Any]:
         "ffprobe_path": ffprobe_path,
         "ffmpeg_version": ffmpeg_version,
         "supported_transitions_count": len(montage_engine.TRANSITIONS),
+        "supported_lyrics_styles_count": len(getattr(montage_engine, "LYRICS_STYLES", [])),
         "resolution_presets": list(montage_engine.RESOLUTION_PRESETS.keys()),
         "video_engine_loaded": hasattr(video_engine, "trim_video"),
         "montage_engine_loaded": hasattr(montage_engine, "render_montage"),
+        "lyrics_engine_loaded": hasattr(montage_engine, "LyricsConfig"),
+        "whisper_available": bool(whisper_check()) if callable(whisper_check) else False,
     }
 
 
@@ -168,8 +172,9 @@ def batch_trim_segments(
 
 
 def list_montage_options() -> dict[str, Any]:
-    """Zwraca wszystkie opcje wspierane przez Video Montage Studio (przejścia, formaty, efekty Impact FX i SFX)."""
+    """Zwraca wszystkie opcje wspierane przez Video Montage Studio (przejścia, formaty, Impact FX/SFX oraz Kinetic Lyrics)."""
     _, _, montage_engine = load_engines()
+    whisper_check = getattr(montage_engine, "is_whisper_available", None)
     return {
         "transitions": montage_engine.TRANSITIONS,
         "effect_presets": getattr(montage_engine, "EFFECT_PRESETS", []),
@@ -178,6 +183,10 @@ def list_montage_options() -> dict[str, Any]:
             for c in getattr(montage_engine, "EFFECT_COLORS", [])
         ],
         "sfx_presets": getattr(montage_engine, "SFX_PRESETS", []),
+        "lyrics_styles": getattr(montage_engine, "LYRICS_STYLES", []),
+        "lyrics_positions": getattr(montage_engine, "LYRICS_POSITIONS", []),
+        "lyrics_colors": getattr(montage_engine, "LYRICS_COLORS", []),
+        "lyrics_whisper_available": bool(whisper_check()) if callable(whisper_check) else False,
         "resolution_presets": {
             k: (f"{v[0]}x{v[1]}" if v else "match_first_clip")
             for k, v in montage_engine.RESOLUTION_PRESETS.items()
@@ -216,9 +225,21 @@ def render_montage_video(
     music_fade_in: float = 1.2,
     music_fade_out: float = 2.0,
     random_seed: int | None = None,
+    lyrics_enabled: bool = False,
+    lyrics_mode: str = "auto",
+    lyrics_style: str = "text_cutout",
+    lyrics_position: str = "upper",
+    lyrics_accent_color: str = "cyan",
+    lyrics_scale: float = 1.0,
+    lyrics_offset: float = 0.0,
+    lyrics_language: str | None = None,
+    lyrics_prompt: str | None = None,
+    lyrics_text: str | None = None,
+    lyrics_cues: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """
-    Renderuje gotowy klip / kompilację z przejściami xfade, efektami Impact FX + SFX i ciągłym podkładem muzycznym
+    Renderuje gotowy klip / kompilację z przejściami xfade, efektami Impact FX + SFX,
+    kinetycznymi napisami piosenki (Kinetic Lyrics) i ciągłym podkładem muzycznym,
     wykorzystując bezpośrednio silnik Video Montage Studio (Video-Montage / montage_engine.py).
     """
     _, ffmpeg_utils, montage_engine = load_engines()
@@ -279,6 +300,27 @@ def render_montage_video(
             counter += 1
         out_path = out_dir / f"{stem}_{counter}.mp4"
 
+    lyrics_cfg = None
+    if lyrics_enabled:
+        if not hasattr(montage_engine, "LyricsConfig"):
+            raise RuntimeError(
+                "Zainstalowana wersja Video Montage Studio (Video-Montage) nie obsługuje Kinetic Lyrics. "
+                "Zaktualizuj repozytorium PHPSmoker/Video-Montage do wersji >= 1.2.0."
+            )
+        lyrics_cfg = montage_engine.LyricsConfig(
+            enabled=True,
+            mode="manual" if lyrics_mode == "manual" else "auto",
+            style=lyrics_style,
+            position=lyrics_position,
+            accent_color=lyrics_accent_color,
+            scale=max(0.6, min(1.6, float(lyrics_scale))),
+            offset=max(-3.0, min(3.0, float(lyrics_offset))),
+            language=(lyrics_language.strip() if lyrics_language else None),
+            prompt=(lyrics_prompt.strip() if lyrics_prompt else None),
+            raw_text=lyrics_text,
+            cues=list(lyrics_cues or []),
+        )
+
     config = montage_engine.MontageConfig(
         clips=clip_inputs,
         output_path=out_path,
@@ -300,6 +342,7 @@ def render_montage_video(
         music_fade_in=max(0.0, min(10.0, float(music_fade_in))),
         music_fade_out=max(0.0, min(10.0, float(music_fade_out))),
         random_seed=random_seed,
+        lyrics=lyrics_cfg,
     )
 
     last_stage = {"stage": "Start", "percent": 0.0}
@@ -315,6 +358,8 @@ def render_montage_video(
     result["fps"] = config.fps
     result["quality"] = quality
     result["music_used"] = str(music_file) if music_file else None
+    result["lyrics_enabled"] = bool(lyrics_cfg and lyrics_cfg.enabled)
+    result["lyrics_style"] = lyrics_style if (lyrics_cfg and lyrics_cfg.enabled) else None
     result["size_mb"] = round(int(result["size"]) / (1024 * 1024), 2)
     return result
 

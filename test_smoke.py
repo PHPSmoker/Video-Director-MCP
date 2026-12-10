@@ -105,9 +105,11 @@ def main() -> None:
         print("9. list_montage_options()...")
         opts = list_montage_options()
         assert len(opts["transitions"]) >= 25
-        print(f"   Transitions OK: {len(opts['transitions'])}")
+        lyrics_styles = opts.get("lyrics_styles", [])
+        print(f"   Transitions OK: {len(opts['transitions'])}, Lyrics styles: {len(lyrics_styles)}")
 
-        print("10. render_montage_video() przez Video Montage Studio (9:16 + blur + xfade + music)...")
+        print("10. render_montage_video() przez Video Montage Studio (9:16 + blur + xfade + music + Kinetic Lyrics)...")
+        use_lyrics = bool(health.get("lyrics_engine_loaded"))
         out = render_montage_video(
             clips=[
                 {"path": clip_paths[0]},
@@ -125,10 +127,22 @@ def main() -> None:
             music_start=2.0,
             music_volume=0.8,
             orig_audio_volume=0.3,
+            lyrics_enabled=use_lyrics,
+            lyrics_mode="manual",
+            lyrics_style="text_cutout",
+            lyrics_position="center",
+            lyrics_accent_color="cyan",
+            lyrics_text="0.2-1.8 | SMOKE TEST\n2.0-3.8 | KINETIC LYRICS",
         )
         assert Path(out["path"]).is_file()
         assert out["width"] == 720 and out["height"] == 1280
-        print(f"   Render OK: {out['filename']} ({out['width']}x{out['height']}, {out['duration']}s, {out['size_mb']} MB)")
+        if use_lyrics:
+            assert out.get("lyrics_enabled") is True
+            assert out.get("lyrics_words_count", 0) >= 2
+        print(
+            f"   Render OK: {out['filename']} ({out['width']}x{out['height']}, "
+            f"{out['duration']}s, {out['size_mb']} MB, lyrics_words={out.get('lyrics_words_count', 0)})"
+        )
 
     print("\nALL SMOKE TESTS PASSED! ✅")
 
