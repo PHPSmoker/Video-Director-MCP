@@ -1,8 +1,8 @@
 # 🎬 AI Video Director MCP (`Video-Director-MCP`) — EN / PL
 
-Local **MCP (Model Context Protocol)** server + **AI Director Skill** that turns your AI coding/agent assistant (Antigravity, Claude Desktop, Cursor, etc.) into a **100% local AI video editor**.
+Local **MCP (Model Context Protocol)** server + **AI Director Skill** + **Social Media & Viral Trends Specialist** that turns your AI coding/agent assistant (Antigravity, Claude Desktop, Cursor, etc.) into a **100% local AI video editor**.
 
-Instead of cutting blindly, the AI **detects audio/scene highlights**, **generates timestamped JPG storyboards and visually inspects them**, **batch-trims the best moments**, adds **30+ `xfade` transitions, frame-accurate Impact FX + synthesized SFX, Kinetic Song Lyrics (AI Whisper auto-sync or manual LRC/SRT in 7 styles), and beat-aligned background music**, and **visually verifies the rendered MP4** — all locally via FFmpeg with zero cloud uploads.
+Instead of cutting blindly, the AI **detects audio/motion/scene highlights**, **generates optional timestamped JPG storyboards and visually inspects them**, **batch-trims the best moments** (`smart` / `precise` / `lossless`), applies **ActionLock Smart Follow framing, RhythmDNA beat & drop sync, 30+ `xfade` & Organic Optical transitions, Impact FX + SFX, Kinetic Song Lyrics (AI Whisper auto-sync or manual LRC/SRT in 7 styles), Smart Audio Breath ducking, and Living Edit Recipe (`.ecmix`) projects**, and can even run in a **1-call autopilot (`auto_create_montage`)** — all locally via FFmpeg with zero cloud uploads.
 
 ---
 
@@ -12,8 +12,8 @@ This MCP server orchestrates the local FFmpeg engines from two open-source compa
 
 | App | Repository | Role in the AI Pipeline |
 | --- | --- | --- |
-| ✂️ **EventCut Studio** | [PHPSmoker/Video-Trimmer](https://github.com/PHPSmoker/Video-Trimmer) | Video probing, keyframe inspection, frame-exact (`precise`, H.264 CRF 15) and `lossless` (`-c copy`) batch trimming, portable FFmpeg/FFprobe binaries |
-| 🎞️ **Video Montage Studio** | [PHPSmoker/Video-Montage](https://github.com/PHPSmoker/Video-Montage) | Multi-clip compilation rendering, 30+ `xfade` transitions, **Impact FX & SFX** (lens flare, punch zoom/shake, shockwave, RGB glitch, micro slow-mo + stereo SFX), **Kinetic Song Lyrics** (`faster-whisper` AI auto-sync + manual LRC/SRT in 7 styles, requires `>= 1.2.0`), continuous background music, `16:9` / `9:16` / `1:1` aspect ratio fitting, auto-batching (>12 clips) |
+| ✂️ **EventCut Studio** | [PHPSmoker/Video-Trimmer](https://github.com/PHPSmoker/Video-Trimmer) | Video probing, keyframe inspection, hybrid `smart` / frame-exact `precise` / `lossless` (`-c copy`) batch trimming, GPU encoding, Action DNA handoff, and portable FFmpeg/FFprobe binaries (`>= 1.2.0` recommended) |
+| 🎞️ **Video Montage Studio** | [PHPSmoker/Video-Montage](https://github.com/PHPSmoker/Video-Montage) | Multi-clip compilation rendering, 30+ `xfade` & **Organic Optical** transitions, **ActionLock Smart Follow (`smart_follow`)**, **RhythmDNA beat & drop sync**, **Smart Audio Breath** (ducking + normalization), **Impact FX & SFX**, **Kinetic Song Lyrics** (`faster-whisper` GPU/CPU auto-sync + manual LRC/SRT in 7 styles), **Living Edit Recipe (`.ecmix`)**, GPU encoding, and auto-batching (>12 clips) (`>= 2.0.0` recommended) |
 
 > **Zero-config auto-discovery:** If you clone all three repositories into the same parent folder, `Video-Director-MCP` automatically finds `Video-Trimmer` and `Video-Montage` — no path tweaking needed!
 
@@ -67,8 +67,8 @@ If your companion apps live in custom folders, set environment variables before 
 
 ### 4. Connect to your AI Client (MCP)
 
-#### Option A: Antigravity (Recommended — includes AI Director Skill)
-This repository ships with a ready-to-use Antigravity plugin bundle in [`plugin/video-director/`](plugin/video-director/) (`plugin.json`, `assets/logo.svg`, and the full director workflow in `skills/video-director/SKILL.md`):
+#### Option A: Antigravity (Recommended — includes AI Director Skill & Social Media Specialist)
+This repository ships with a ready-to-use Antigravity plugin bundle in [`plugin/video-director/`](plugin/video-director/) (`plugin.json`, `assets/logo.svg`, the full director workflow in `skills/video-director/SKILL.md`, and the dedicated `agents/social-media-specialist.md` subagent):
 1. Copy `plugin/video-director/` to your Antigravity plugins folder (e.g. `~/.gemini/config/plugins/video-director`).
 2. Copy `mcp_config.example.json` to `mcp_config.json` inside that plugin folder and update the paths to your `.venv` Python, `server.py`, `Video-Trimmer`, and `Video-Montage`.
 
@@ -92,35 +92,41 @@ Add to your MCP config (`claude_desktop_config.json`, `.cursor/mcp.json`, etc.) 
 *(On macOS/Linux use `.venv/bin/python` instead of `.venv/Scripts/python.exe`.)*
 
 ### How the AI Director Workflow Works
-1. **Long Video → Highlight Reel / Short Clip:**
-   - Scans metadata (`probe_media`) & runs `detect_highlights` (audio RMS spikes + FFmpeg scene changes + 12-zone energy map).
-   - Generates macro + zoomed-in timestamped JPG storyboards (`extract_storyboard`) and **visually inspects them** before choosing cuts.
-   - Plans a **Hook → Build-up → Climax** narrative, batch-trims segments (`batch_trim_clips`), finds the best music drop (`analyze_music`), adds Impact FX + SFX on key action frames and optional **Kinetic Song Lyrics** (AI Whisper auto-sync or LRC/SRT in 7 styles: `text_cutout`, `light_drift`, `kinetic_bold`, `neon_glow`, `glass_cinema`, `karaoke_highlight`, `minimal_clean`), renders the final MP4 (`render_montage`), and verifies the output visually (`preview_montage_result`).
-2. **Folder of Short Clips → TikTok / Reels / Shorts / YouTube Compilation:**
-   - Scans all videos & music (`scan_media_folder`) and generates a single contact sheet (`extract_clips_overview`, up to 16 clips per sheet).
-   - Trims dead intros/outros, orders the shots for maximum pacing, applies `xfade` transitions (including per-cut overrides) + continuous music, and renders in `9:16`, `16:9`, `1:1`, or `auto` (`blur` / `crop` / `pad`).
+1. **1-Call Autopilot (`auto_create_montage`) — New in v1.2.0:**
+   - Pass a folder of clips or a long video + music track and get a finished compilation in a single MCP tool call (auto highlight detection, beat sync, ActionLock `smart_follow`, drop alignment, optional Kinetic Lyrics, and a saved `.ecmix` edit recipe for later manual tweaks in Video Montage Studio) — with minimal LLM token usage.
+2. **Long Video → Highlight Reel / Short Clip (Director Mode):**
+   - Scans metadata (`probe_media`) & runs `detect_highlights` (parallel audio RMS spikes + visual motion/scene detection `scdet` + content-hash disk cache).
+   - Optionally generates macro + zoomed-in timestamped JPG storyboards (`extract_storyboard`) and **visually inspects them** before choosing cuts.
+   - Plans a **Hook → Build-up → Climax** narrative, batch-trims segments (`batch_trim_clips` with `smart` / `precise` / `lossless`), analyzes rhythm & drops (`analyze_music` via RhythmDNA), optionally transcribes song vocals (`transcribe_lyrics`), renders the final MP4 (`render_montage` with `smart_follow`, `beat_sync`, `auto_music_start`, `auto_impact_fx`, `smart_audio_ducking`, `transition_whoosh`, Kinetic Lyrics & `.ecmix` recipe export), and visually verifies the output (`preview_montage_result`).
+3. **Folder of Short Clips → Viral TikTok / Reels / Shorts / YouTube Compilation (with Social Media Specialist):**
+   - Scans all videos & music (`scan_media_folder`) and optionally generates a contact sheet (`extract_clips_overview`).
+   - Uses the bundled **`social-media-specialist`** subagent to research live TikTok/Shorts/Reels trends, craft a viral edit brief (0–2s hook, pacing, music vibe, safe zones), and deliver ready-to-post titles, captions, hashtags, cover frame picks, and pinned comments.
 
-### MCP Tools (12)
+### MCP Tools (15)
 | Tool | Description |
 | --- | --- |
-| `studio_health` | Checks both companion engines (`Video-Trimmer` & `Video-Montage`), Kinetic Lyrics / Whisper AI readiness, and FFmpeg/FFprobe |
+| `studio_health` | Checks both companion engines (`Video-Trimmer` & `Video-Montage`), Stage 3 DSP/Framing/Recipe modules, Kinetic Lyrics / Whisper AI readiness, and FFmpeg/FFprobe |
 | `scan_media_folder` | Scans a folder for video & audio files with duration, resolution, orientation, FPS, and audio info |
 | `probe_media` | Reads detailed metadata for a single video/audio file (optionally including I-frame keyframes) |
-| `detect_highlights` | Detects high-energy moments via audio RMS peaks + FFmpeg scene detection + 12-zone energy map |
-| `analyze_music` | Analyzes a music track and suggests best `music_start` drop/high-energy timestamps |
-| `extract_storyboard` | Renders a JPG frame grid with burned-in timestamps (full video or zoomed-in window) |
-| `extract_clips_overview` | Renders a multi-clip overview sheet (1 row = 1 clip with filenames & timestamps, up to 16 clips) |
-| `batch_trim_clips` | Batch-trims selected segments via **EventCut Studio** (`precise` CRF 15 or `lossless` `-c copy`) |
-| `list_montage_options` | Lists all 30+ `xfade` transitions, **Impact FX** presets/colors/SFX, **7 Kinetic Lyrics styles/positions/colors**, resolutions, fit modes & quality presets |
-| `render_montage` | Renders the final MP4 via **Video Montage Studio** (transitions, Impact FX + SFX, **Kinetic Song Lyrics** via Whisper AI / LRC / SRT, continuous music, auto-batching) |
-| `preview_montage_result` | Generates a QA storyboard of the rendered MP4 so the AI can visually verify framing and pacing |
+| `detect_highlights` | Detects high-energy moments via parallel audio RMS peaks + visual motion & scene detection (`scdet`) with content-hash caching |
+| `analyze_music` | Analyzes a music track via **RhythmDNA** (BPM, beat grid, vocal ranges, energy drops & suggested `music_start`) |
+| `transcribe_lyrics` | *(New in v1.2.0)* Transcribes word-level song lyrics locally via `faster-whisper` (GPU/CPU `auto` model selection + content-hash cache) |
+| `extract_storyboard` | Optionally renders a JPG frame grid with burned-in timestamps (full video or zoomed-in window) |
+| `extract_clips_overview` | Optionally renders a multi-clip overview sheet (1 row = 1 clip with filenames & timestamps, up to 16 clips) |
+| `batch_trim_clips` | Batch-trims selected segments via **EventCut Studio** (`smart` hybrid, `precise` CRF 15, or `lossless` `-c copy`) and writes Studio Handoff Action DNA |
+| `list_montage_options` | Lists all 30+ `xfade` & Organic Optical transitions, **Impact FX** presets/colors/SFX, **7 Kinetic Lyrics styles/positions/colors**, resolutions, fit modes (`smart_follow` / `blur` / `crop` / `pad`) & quality presets |
+| `render_montage` | Renders the final MP4 via **Video Montage Studio** (ActionLock `smart_follow`, RhythmDNA `beat_sync` & `auto_music_start`, `auto_impact_fx`, `smart_audio_ducking`, `normalize_clip_audio`, `transition_whoosh`, **Kinetic Song Lyrics**, `.ecmix` recipe output, auto-batching) |
+| `auto_create_montage` | *(New in v1.2.0)* 1-call end-to-end autopilot from a clip folder or long video straight to a beat-synced MP4 + `.ecmix` recipe (`hype` / `cinematic` / `clean`) |
+| `load_edit_recipe` | *(New in v1.2.0)* Loads a **Living Edit Recipe (`.ecmix`)** project file and summarizes clips, music, settings, lyrics, and missing paths |
+| `preview_montage_result` | Optionally generates a QA storyboard of the rendered MP4 for visual verification |
 | `open_output_folder` | Opens the output folder / highlights the rendered MP4 in your OS file manager |
 
 ### Example Prompts
+- *"Check current TikTok/Shorts trends in my niche and build a viral 9:16 edit from my clips with ready-to-post title, caption, and hashtags."*
+- *"Auto-create a punchy 9:16 `hype` montage from `D:\Clips` with `track.mp3`, beat sync, and ActionLock Smart Follow."*
 - *"Turn this 20-minute gameplay recording into a punchy 45-second 9:16 TikTok highlight clip with Impact FX on the best goals and my music track."*
 - *"Create a viral 9:16 edit from my clips, sync the song lyrics automatically with Whisper AI, and burn them in `text_cutout` style."*
-- *"Scan my clips folder, show me a storyboard plan of the best moments first, then trim and render a 16:9 YouTube montage with smooth transitions."*
-- *"Find the most energetic drop in `track.mp3` and sync my best 8 clips to it."*
+- *"Load my `project.ecmix` recipe, swap the transition style to `luma_dissolve`, and re-render."*
 
 ### FAQ (English)
 
@@ -146,14 +152,14 @@ Never. Trimmed intermediate clips are saved in a temporary session folder (`work
 
 ## 🇵🇱 Szybki start (Polski)
 
-Lokalny serwer **MCP (Model Context Protocol)** + **Skill AI Reżysera**, który zamienia Twojego agenta AI (Antigravity, Claude Desktop, Cursor itp.) w **w 100% lokalnego montażystę wideo**.
+Lokalny serwer **MCP (Model Context Protocol)** + **Skill AI Reżysera** + **Specjalista Social Media & Trendów Viralowych**, który zamienia Twojego agenta AI (Antigravity, Claude Desktop, Cursor itp.) w **w 100% lokalnego montażystę wideo**.
 
-AI nie tnie „na ślepo” — najpierw **wykrywa najmocniejsze momenty (skoki audio + zmiany scen)**, **generuje storyboardy JPG z timestampami i ogląda je oczami**, **masowo przycina ujęcia**, dokłada **30+ przejść `xfade`, punktowe efekty Impact FX + dźwięki SFX, kinetyczne napisy piosenki (Kinetic Lyrics: automatyczna synchronizacja Whisper AI lub ręczne LRC/SRT w 7 stylach) i dopasowany podkład muzyczny**, a na koniec **wizualnie sprawdza gotowy plik MP4**.
+AI nie tnie „na ślepo” — potrafi pracować w **trybie pełnego reżysera** (wykrywa highlighty audio + ruch + zmiany scen, ogląda opcjonalne storyboardy JPG, przycina ujęcia w trybie `smart` / `precise` / `lossless`, ustawia **ActionLock Smart Follow**, **RhythmDNA beat & drop sync**, **Organic Optical Cuts**, **Smart Audio Breath**, **Impact FX + SFX** i **Kinetic Lyrics**) albo w **1-wywołaniowym autopilocie (`auto_create_montage`)**, zawsze zapisując edytowalny projekt **`.ecmix`** — w 100% lokalnie przez FFmpeg bez wysyłania filmów do chmury.
 
 ### Wymagane aplikacje (ekosystem 3 projektów)
 Serwer MCP korzysta bezpośrednio z lokalnych silników FFmpeg dwóch otwartych aplikacji — **obie są wymagane**:
-1. ✂️ **[EventCut Studio (`Video-Trimmer`)](https://github.com/PHPSmoker/Video-Trimmer)** — odczyt metadanych, klatki kluczowe, masowe cięcie `precise` (co do klatki, CRF 15) i bezstratne `lossless` (`-c copy`) oraz przenośne binarki FFmpeg/FFprobe.
-2. 🎞️ **[Video Montage Studio (`Video-Montage`)](https://github.com/PHPSmoker/Video-Montage)** — montaż z 30+ przejściami `xfade`, efekty punktowe **Impact FX & SFX** (lens flare, punch zoom + shake, shockwave, RGB glitch, micro slow-mo + dźwięki SFX), **Kinetic Song Lyrics** (`faster-whisper` AI auto-sync + ręczne LRC/SRT w 7 stylach, wymaga `>= 1.2.0`), ciągły podkład muzyczny, formaty `16:9` / `9:16` / `1:1` (`blur` / `crop` / `pad`) i automatyczny batching powyżej 12 klipów.
+1. ✂️ **[EventCut Studio (`Video-Trimmer`)](https://github.com/PHPSmoker/Video-Trimmer)** — odczyt metadanych, klatki kluczowe, masowe cięcie `smart` (hybrydowe), `precise` (co do klatki) i bezstratne `lossless` (`-c copy`), akceleracja GPU, handoff Action DNA oraz przenośne binarki FFmpeg/FFprobe (zalecane `>= 1.2.0`).
+2. 🎞️ **[Video Montage Studio (`Video-Montage`)](https://github.com/PHPSmoker/Video-Montage)** — montaż z 30+ przejściami `xfade` i **Organic Optical Cuts**, **ActionLock Smart Follow (`smart_follow`)**, **RhythmDNA** (BPM, beat sync, dropy), **Smart Audio Breath** (ducking + normalizacja), **Impact FX & SFX**, **Kinetic Song Lyrics** (`faster-whisper` GPU/CPU + ręczne LRC/SRT w 7 stylach), projekty **Living Edit Recipe (`.ecmix`)**, kodowanie GPU i automatyczny batching powyżej 12 klipów (zalecane `>= 2.0.0`).
 
 ### Instalacja krok po kroku
 1. **Sklonuj wszystkie 3 repozytoria obok siebie w jednym folderze** (wtedy serwer wykryje je automatycznie bez ustawiania ścieżek):
@@ -174,15 +180,16 @@ Serwer MCP korzysta bezpośrednio z lokalnych silników FFmpeg dwóch otwartych 
    .\.venv\Scripts\python.exe test_smoke.py
    ```
 4. **Podłącz do Antigravity / Claude Desktop / Cursor:**
-   - W folderze [`plugin/video-director/`](plugin/video-director/) znajdziesz gotową paczkę pluginu do **Antigravity** (z instrukcją reżyserską `SKILL.md` i ikoną `logo.svg`).
+   - W folderze [`plugin/video-director/`](plugin/video-director/) znajdziesz gotową paczkę pluginu do **Antigravity** (z instrukcją reżyserską `SKILL.md`, subagentem `agents/social-media-specialist.md` od trendów TikTok/Shorts/Reels i ikoną `logo.svg`).
    - Przykładową konfigurację MCP znajdziesz w [`mcp_config.example.json`](mcp_config.example.json).
    - Jeśli trzymasz aplikacje w innych katalogach niż obok siebie, ustaw zmienne środowiskowe `VIDEO_TRIMMER_DIR`, `VIDEO_MONTAGE_DIR` oraz opcjonalnie `VIDEO_MONTAGE_OUTPUT_DIR`.
 
 ### Przykładowe polecenia do AI
+- *„Sprawdź aktualne trendy na TikTok/Shorts w mojej niszy i zmontuj viralowy edit 9:16 z moich klipów wraz z opisem i hashtagami.”*
+- *„Zmontuj automatycznie rolkę 9:16 w stylu `hype` z folderu `D:\Klipy` pod utwór `muzyka.mp3` z beat sync i śledzeniem akcji ActionLock.”*
 - *„Zrób dynamiczny 45-sekundowy klip 9:16 z najlepszych momentów mojego długiego nagrania, dodaj Impact FX przy najmocniejszych akcjach i podkład z pliku `muzyka.mp3`.”*
 - *„Zmontuj viralowy edit 9:16 z moich klipów, zsynchronizuj tekst piosenki przez AI i wypal kinetyczne napisy w stylu `text_cutout`.”*
-- *„Przejrzyj folder z moimi krótkimi klipami, wytnij nudne wstępy i zmontuj kompilację na YouTube 16:9 z płynnymi przejściami.”*
-- *„Wykryj najbardziej emocjonujące momenty w moim filmie i pokaż mi plan ze storyboardem do zatwierdzenia przed montażem.”*
+- *„Wczytaj projekt `projekt.ecmix`, zmień przejścia na `luma_dissolve` i wyrenderuj ponownie.”*
 
 ### FAQ (Polski)
 

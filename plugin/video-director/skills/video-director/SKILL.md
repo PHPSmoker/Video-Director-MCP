@@ -2,10 +2,12 @@
 name: video-director
 description: >-
   AI Video Director & Editor workflow powered by video-director-mcp (EventCut Studio +
-  Video Montage Studio). Use whenever the user wants to turn a long feature/gameplay/event
-  video into a short highlight clip, or select, trim, and assemble multiple short clips into
-  a compilation, TikTok, Reels, Shorts, or YouTube montage with smooth transitions,
-  Impact FX & SFX, Kinetic Song Lyrics (Whisper AI / LRC / SRT), and music.
+  Video Montage Studio) with a dedicated Social Media & Viral Trends Specialist
+  (`social-media-specialist`). Use whenever the user wants to turn a long feature/gameplay/event
+  video into a short highlight clip, research current TikTok/Shorts/Reels trends, or select, trim,
+  and assemble multiple short clips into a viral compilation, TikTok, Reels, Shorts, or YouTube
+  montage with smooth transitions, Impact FX & SFX, Kinetic Song Lyrics (Whisper AI / LRC / SRT),
+  music, and ready-to-post titles/captions/hashtags.
 ---
 
 # AI Video Director (`video-director`)
@@ -14,6 +16,7 @@ Masz dostęp do serwera MCP `video-director-mcp`, który spina lokalne silniki:
 - **EventCut Studio** (`Video-Trimmer`) — szybkie próbkowanie, klatki kluczowe, cięcie `precise` (co do klatki, CRF 15) i `lossless` (`-c copy`).
 - **Video Montage Studio** (`Video-Montage`) — montaż kompilacji z 30+ przejściami `xfade`, `acrossfade`, efektami punktowymi **Impact FX** (`super_impact`, `lens_flare`, `punch_shake`, `shockwave`, `rgb_glitch`, `slowmo_hit` + zsynchronizowane dźwięki SFX `whoosh_boom`, `boom`, `hit`, `laser_pop`, `slowmo_drop`), **kinetycznymi napisami piosenki (Kinetic Lyrics)** z automatyczną synchronizacją słów przez AI (`faster-whisper`) lub ręcznym LRC/SRT w 7 stylach (`text_cutout`, `light_drift`, `kinetic_bold`, `neon_glow`, `glass_cinema`, `karaoke_highlight`, `minimal_clean`), ciągłym podkładem muzycznym, formatami `16:9` / `9:16` / `1:1` / `auto`, trybami dopasowania `blur` / `crop` / `pad` i automatycznym batchingiem > 12 klipów.
 - **Analizator AI** — detekcja highlightów (skoki audio + zmiany scen), analiza energii muzyki (dropy) oraz generowanie **storyboardów z wypalonymi timestampami**, które **zawsze oglądasz narzędziem `read_file`**, aby wybierać ujęcia świadomie (oczami, a nie na ślepo!).
+- **Social Media & Viral Trends Specialist (`social-media-specialist`)** — wyspecjalizowany subagent (`invoke_subagent`), który przez `search_web` sprawdza na żywo, co aktualnie jest viralowe / trenduje na TikToku, YouTube Shorts i Instagram Reels, ogląda storyboardy przez `read_file`, układa viralowy brief montażowy pod parametry `video-director-mcp` (hook 0–2 s, tempo, muzyka, styl napisów/efektów, safe zones) oraz przygotowuje gotowy pakiet publikacyjny (tytuły/captiony, hashtagi, klatka na okładkę, przypięty komentarz). Dla gamingu i wizualnych editów domyślnie działa pod rynek międzynarodowy (`EN`).
 
 ---
 
@@ -94,6 +97,20 @@ Stosuj, gdy użytkownik wskazuje folder lub listę kilku–kilkudziesięciu kró
    - Ułóż najlepszą kolejność (mocny start, różnorodność ujęć, mocny finał), dobierz przejścia i proporcje, zrenderuj.
 5. **Weryfikacja wizualna (`preview_montage_result`)**:
    - Obejrzyj wynikowy storyboard przez `read_file` i oddaj gotowy film użytkownikowi.
+
+---
+
+## Workflow C: Tryb Viral / Trendy (współpraca z `social-media-specialist`)
+
+Stosuj zawsze, gdy użytkownik montuje pod **TikTok / YouTube Shorts / Instagram Reels**, prosi o coś „pod trendy / viral / zasięgi” albo pyta, co aktualnie się klika w jego niszy:
+
+1. **Samodzielny Trend Radar (przed wyborem materiału/muzyki)**:
+   - Jeśli użytkownik pyta o pomysły, trendy muzyczne lub formaty w danej niszy (np. Rocket League, gaming, sport, eventy), deleguj zapytanie do subagenta `social-media-specialist` (`invoke_subagent`).
+2. **Pre-Montaż — Viral Trend Brief (po pierwszym storyboardzie, przed cięciem/renderem)**:
+   - Po wygenerowaniu pierwszego `extract_storyboard` lub `extract_clips_overview` wywołaj `social-media-specialist`, podając mu ścieżkę do storyboardu, docelową platformę, niszę oraz listę dostępnych utworów muzycznych (jeśli są).
+   - Przełóż otrzymany brief (hook 0–2 s, tempo, długość, `lyrics_style`, `lyrics_position` w safe zone, `Impact FX`, klimat muzyki) bezpośrednio na wywołania `batch_trim_clips` i `render_montage`.
+3. **Post-Montaż — Pakiet Publikacyjny (po `preview_montage_result`)**:
+   - Po weryfikacji gotowego filmu wywołaj ponownie `social-media-specialist` ze ścieżką do wynikowego storyboardu (oraz informacją o długości, muzyce i temacie klipu), aby przygotował gotowe tytuły/captiony (dla gamingu domyślnie w globalnym `EN`), hashtagi, klatkę na okładkę i przypięty komentarz.
 
 ---
 

@@ -30,21 +30,29 @@ from analyzer import (
     scan_media_folder as _scan_media_folder,
 )
 from studio_bridge import (
+    auto_create_montage_pipeline as _auto_create_montage,
     batch_trim_segments,
     get_studio_health,
     list_montage_options as _list_montage_options,
+    load_edit_recipe_file as _load_edit_recipe,
     open_in_explorer,
     probe_single_media,
     render_montage_video,
+    transcribe_music_lyrics as _transcribe_music_lyrics,
 )
 
 mcp = MCPServer(
     name="video-director-mcp",
     instructions=(
-        "AI Video Director MCP server integrating local EventCut Studio (trimming) "
-        "and Video Montage Studio (xfade compilation, Impact FX + SFX, Kinetic Song Lyrics "
-        "with Whisper AI / LRC / SRT, and continuous background music). "
-        "Always inspect generated storyboard JPGs with read_file before deciding final cuts."
+        "Token-Light AI Video Director MCP server integrating local EventCut Studio (Smart/Lossless/Precise trimming) "
+        "and Video Montage Studio (organic & xfade transitions, RhythmDNA beat-sync & drop detection, "
+        "ActionLock smart_follow 9:16/1:1 framing, Impact FX + SFX, Kinetic Lyrics, and Living Edit Recipes .ecmix). "
+        "MINIMIZE LLM TOKENS & ROUND-TRIPS: for fast reels/montages from a folder or long video, prefer the single-call "
+        "`auto_create_montage` tool; for custom edits, use high-level autopilot flags in `render_montage` "
+        "(`auto_music_start=True`, `beat_sync=True`, `fit_mode='smart_follow'`, `auto_impact_fx=True`) which run 100% locally. "
+        "Every render automatically saves an editable `.ecmix` project file beside the MP4 (inspectable via `load_edit_recipe`). "
+        "Storyboard JPG tools (`extract_storyboard`, `extract_clips_overview`, `preview_montage_result`) are STRICTLY OPTIONAL — "
+        "only invoke them when explicitly requested by the user or when visual disambiguation is genuinely necessary."
     ),
     log_level="WARNING",
 )
@@ -58,15 +66,29 @@ class TrimSegmentInput(BaseModel):
         default=None,
         description="Opcjonalna krótka etykieta wycinka, np. 'hook', 'gol_1', 'final'.",
     )
+    action_peak_sec: float | None = Field(
+        default=None,
+        ge=0.0,
+        description="Opcjonalna sekunda punktu kulminacyjnego akcji względem początku wycinka (Action DNA zapisywane w .studio_handoff.json).",
+    )
+    action_reason: str | None = Field(
+        default=None,
+        description="Opcjonalny typ/powód momentu akcji (np. 'audio_motion', 'audio_spike', 'goal').",
+    )
+    action_score: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Opcjonalna siła/energia momentu akcji (0.0–1.0).",
+    )
 
 
 class ClipEffectInput(BaseModel):
-    type: Literal["super_impact", "lens_flare", "punch_shake", "shockwave", "rgb_glitch", "slowmo_hit"] = Field(
+    type: str = Field(
         default="super_impact",
         description=(
-            "Rodzaj efektu punktowego Impact FX: 'super_impact' (combo rozbłysk+fala+punch+RGB), "
-            "'lens_flare' (rozbłysk światła), 'punch_shake' (zoom+shake), 'shockwave' (fala+RGB), "
-            "'rgb_glitch' (chromatic split), 'slowmo_hit' (chwilowe spowolnienie)."
+            "ID efektu punktowego Impact FX (aktualna lista w list_montage_options -> effect_presets), "
+            "np. 'super_impact', 'lens_flare', 'punch_shake', 'shockwave', 'rgb_glitch', 'slowmo_hit'."
         ),
     )
     time: float = Field(ge=0.0, description="Dokładna sekunda uderzenia / pojawienia się efektu względem początku tego klipu.")
@@ -74,15 +96,21 @@ class ClipEffectInput(BaseModel):
     intensity: float = Field(default=1.0, ge=0.25, le=1.5, description="Siła efektu (0.25–1.5, domyślnie 1.0).")
     x: float = Field(default=0.5, ge=0.0, le=1.0, description="Pozioma pozycja punktu uderzenia w kadrze (0.0 = lewo, 0.5 = środek, 1.0 = prawo).")
     y: float = Field(default=0.5, ge=0.0, le=1.0, description="Pionowa pozycja punktu uderzenia w kadrze (0.0 = góra, 0.5 = środek, 1.0 = dół).")
-    color: Literal["gold", "white", "cyan", "orange", "magenta", "red", "lime"] | None = Field(
+    color: str | None = Field(
         default=None,
-        description="Kolor rozbłysku lub fali uderzeniowej (puste = domyślny dla presetu).",
+        description="ID koloru rozbłysku/fali (lista w list_montage_options -> effect_colors, np. 'gold', 'white', 'cyan', 'orange', 'magenta', 'red', 'lime'). Puste = domyślny.",
     )
-    sfx: Literal["none", "whoosh_boom", "boom", "hit", "laser_pop", "slowmo_drop"] | None = Field(
+    sfx: str | None = Field(
         default=None,
-        description="Zsynchronizowany dźwięk SFX uderzenia (puste = domyślny dla presetu, 'none' = brak SFX).",
+        description="ID dźwięku SFX (lista w list_montage_options -> sfx_presets lub 'none', np. 'whoosh_boom', 'boom', 'hit', 'laser_pop', 'slowmo_drop'). Puste = domyślny.",
     )
     sfx_volume: float = Field(default=0.85, ge=0.0, le=1.5, description="Głośność dźwięku SFX dla tego efektu.")
+
+
+class LyricCueInput(BaseModel):
+    start: float = Field(ge=0.0, description="Początek słowa/frazy w sekundach względem startu montażu.")
+    end: float = Field(gt=0.0, description="Koniec słowa/frazy w sekundach względem startu montażu.")
+    text: str = Field(min_length=1, description="Tekst słowa lub krótkiej frazy.")
 
 
 class MontageClipInput(BaseModel):
@@ -90,13 +118,19 @@ class MontageClipInput(BaseModel):
     transition: str | None = Field(
         default=None,
         description=(
-            "Opcjonalne nadpisanie przejścia xfade PRZED tym klipem "
-            "(np. 'zoomin', 'fadeblack', 'smoothleft', 'none'). Puste = użyj globalnego przejścia."
+            "Opcjonalne nadpisanie przejścia PRZED tym klipem — m.in. autorskie kinowe "
+            "'luma_dissolve', 'shutter_breath', 'inertia_whip' lub klasyczne xfade "
+            "('zoomin', 'fadeblack', 'smoothleft', 'none'). Puste = użyj globalnego przejścia."
         ),
     )
     effects: list[ClipEffectInput] = Field(
         default_factory=list,
         description="Opcjonalna lista efektów punktowych Impact FX (rozbłyski, punch zoom, shockwave, RGB, slow-mo, SFX) na tym klipie.",
+    )
+    action_peak_sec: float | None = Field(
+        default=None,
+        ge=0.0,
+        description="Opcjonalna sekunda punktu kulminacyjnego akcji w tym klipie (wykorzystywana przez `auto_impact_fx=True` i zapisywana w `.ecmix`).",
     )
 
 
@@ -158,9 +192,10 @@ def detect_highlights(
     ),
 ) -> dict[str, Any]:
     """
-    Analizuje długi film (skoki głośności / energia audio + zmiany scen) i zwraca
-    najbardziej dynamiczne przedziały czasowe (kandydatów na highlighty) oraz 12-strefową mapę energii.
-    Po wywołaniu użyj extract_storyboard na najciekawszych zakresach i obejrzyj obraz przez read_file!
+    Analizuje film (równoległa analiza energii audio + szybka detekcja ruchu i zmian scen `scdet`) i zwraca
+    najbardziej dynamiczne przedziały czasowe (kandydatów na highlighty) oraz 12-strefową mapę energii (z cache).
+    Zwrócone timestampy można bezpośrednio przekazać do batch_trim_clips; extract_storyboard używaj opcjonalnie
+    tylko wtedy, gdy potrzebujesz wizualnie rozstrzygnąć niejednoznaczne ujęcia.
     """
     return _detect_highlights(
         video_path=video_path,
@@ -183,6 +218,34 @@ def analyze_music(
 
 
 @mcp.tool()
+def transcribe_lyrics(
+    music_path: str = Field(description="Pełna ścieżka do pliku muzycznego (MP3, WAV, M4A, FLAC, OGG)."),
+    music_start: float = Field(default=0.0, ge=0.0, description="Sekunda startu podkładu muzycznego w montażu."),
+    duration: float = Field(default=30.0, ge=0.5, le=600.0, description="Długość okna montażu w sekundach."),
+    loop_music: bool = Field(default=True, description="Czy zapętlić podkład jeśli okno przekracza długość utworu."),
+    language: str | None = Field(default=None, description="Opcjonalny kod języka piosenki dla Whisper AI (np. 'en', 'pl'). Puste = auto."),
+    model_size: str = Field(default="auto", description="Rozmiar modelu faster-whisper ('auto' = large-v3-turbo na GPU lub small na CPU; albo 'tiny', 'base', 'small', 'medium', 'large-v3', 'large-v3-turbo')."),
+    prompt: str | None = Field(default=None, description="Opcjonalna podpowiedź tekstu refrenu poprawiająca dokładność."),
+    use_cache: bool = Field(default=True, description="Czy użyć dyskowego content-hash cache (zalecane True)."),
+) -> dict[str, Any]:
+    """
+    Rozpoznaje słowa piosenki z dokładnymi timestampami (faster-whisper + content-hash cache w osi czasu utworu).
+    Zwraca listę `words` i `formatted_text`, które można zweryfikować/poprawić i przekazać do `render_montage`
+    jako `lyrics_cues` lub `lyrics_text`.
+    """
+    return _transcribe_music_lyrics(
+        music_path=music_path,
+        music_start=music_start,
+        duration=duration,
+        loop_music=loop_music,
+        language=language,
+        model_size=model_size,
+        prompt=prompt,
+        use_cache=use_cache,
+    )
+
+
+@mcp.tool()
 def extract_storyboard(
     video_path: str = Field(description="Pełna ścieżka do pliku wideo."),
     start: float = Field(default=0.0, ge=0.0, description="Początek analizowanego zakresu (sekundy)."),
@@ -200,8 +263,8 @@ def extract_storyboard(
     tile_width: int = Field(default=360, ge=180, le=640, description="Szerokość pojedynczego kafelka w pikselach."),
 ) -> dict[str, Any]:
     """
-    Generuje siatkę klatek (storyboard JPG) z wyraźnymi timestampami na każdej klatce.
-    Zwraca image_path — natychmiast wywołaj na nim read_file, żeby wizualnie ocenić ujęcia i wybrać dokładne czasy cięcia!
+    OPCJONALNIE generuje siatkę klatek (storyboard JPG) z timestampami.
+    Używaj tylko wtedy, gdy potrzebujesz wizualnie zweryfikować konkretne ujęcia (oszczędność tokenów LLM).
     """
     return _extract_storyboard(
         video_path=video_path,
@@ -227,8 +290,8 @@ def extract_clips_overview(
     tile_width: int = Field(default=240, ge=160, le=360, description="Szerokość kafelka w pikselach."),
 ) -> dict[str, Any]:
     """
-    Generuje zbiorczy arkusz przeglądowy wielu krótkich klipów (1 wiersz = 1 klip z nazwą i timestampami).
-    Zwraca image_path — obejrzyj go narzędziem read_file, żeby wybrać najlepsze klipy, kolejność i zakresy przycięcia.
+    OPCJONALNIE generuje zbiorczy arkusz przeglądowy wielu krótkich klipów (1 wiersz = 1 klip).
+    Używaj tylko gdy same metadane/nazwy/highlighty nie wystarczają do oceny wizualnej zawartości klipów.
     """
     return _extract_clips_overview(
         video_paths=video_paths,
@@ -246,9 +309,13 @@ def batch_trim_clips(
         default=None,
         description="Opcjonalny folder docelowy. Puste = automatyczny folder sesji roboczej.",
     ),
-    mode: Literal["precise", "lossless"] = Field(
-        default="precise",
-        description="'precise' = cięcie co do klatki (CRF 15, zalecane przed montażem); 'lossless' = 100% bezstratny Stream Copy.",
+    mode: Literal["smart", "precise", "lossless"] = Field(
+        default="smart",
+        description=(
+            "'smart' (domyślny) = hybrydowe Smart Cut co do klatki (re-encode tylko początkowego GOP, reszta stream-copy); "
+            "'precise' = pełny re-encode co do klatki (CRF 15); "
+            "'lossless' = 100% bezstratny Stream Copy."
+        ),
     ),
     snap_keyframe: bool = Field(
         default=False,
@@ -257,7 +324,7 @@ def batch_trim_clips(
 ) -> dict[str, Any]:
     """
     Masowo wycina wybrane fragmenty wideo używając silnika EventCut Studio (Video-Trimmer).
-    Zwraca posortowaną listę ścieżek gotowych wycinków (trimmed_clips), które można od razu przekazać do render_montage.
+    Domyślnie używa szybkiego hybrydowego trybu 'smart' (co do klatki). Zwraca listę ścieżek gotowych wycinków (trimmed_clips).
     """
     return batch_trim_segments(
         segments=[s.model_dump() for s in segments],
@@ -269,7 +336,7 @@ def batch_trim_clips(
 
 @mcp.tool()
 def list_montage_options() -> dict[str, Any]:
-    """Zwraca listę wszystkich 30+ przejść xfade, efektów Impact FX & SFX, 7 stylów Kinetic Lyrics, presetów rozdzielczości (16:9, 9:16, 1:1, auto), trybów dopasowania (blur/crop/pad) i jakości z Video Montage Studio."""
+    """Zwraca listę wszystkich 30+ przejść xfade, efektów Impact FX & SFX, stylów Kinetic Lyrics, presetów rozdzielczości (16:9, 9:16, 1:1, auto), trybów dopasowania (blur/crop/pad) i jakości z Video Montage Studio."""
     return _list_montage_options()
 
 
@@ -286,13 +353,16 @@ def render_montage(
         default=None,
         description="Opcjonalny folder zapisu. Puste = domyślny folder output Video Montage Studio (VIDEO_MONTAGE_OUTPUT_DIR).",
     ),
-    resolution_preset: Literal["16:9_1080", "16:9_720", "9:16_1080", "9:16_720", "1:1_1080", "auto"] = Field(
+    resolution_preset: str = Field(
         default="16:9_1080",
-        description="Format wyjściowy: '9:16_1080' na TikTok/Reels/Shorts, '16:9_1080' na YouTube, '1:1_1080' kwadrat, 'auto' wg 1. klipu.",
+        description="ID formatu wyjściowego (lista w list_montage_options -> resolution_presets, np. '9:16_1080', '9:16_720', '16:9_1080', '16:9_720', '1:1_1080', 'auto').",
     ),
-    fit_mode: Literal["blur", "crop", "pad"] = Field(
+    fit_mode: Literal["blur", "crop", "pad", "smart_follow"] = Field(
         default="blur",
-        description="Dopasowanie proporcji: 'blur' (rozmyte tło), 'crop' (wypełnij cały kadr), 'pad' (czarne pasy).",
+        description=(
+            "Dopasowanie proporcji: 'smart_follow' (ActionLock — automatyczne płynne śledzenie akcji w 9:16/1:1 bez ucinania), "
+            "'blur' (rozmyte tło), 'crop' (sztywny środek), 'pad' (czarne pasy)."
+        ),
     ),
     fps: int = Field(default=30, ge=15, le=60, description="Klatkaż docelowy (30 lub 60 fps)."),
     quality: Literal["fast", "balanced", "high"] = Field(
@@ -301,13 +371,40 @@ def render_montage(
     ),
     transition: str = Field(
         default="random",
-        description="Globalne przejście xfade ('random', 'none' lub nazwa np. 'fade', 'zoomin', 'smoothleft', 'fadeblack').",
+        description=(
+            "Globalne przejście ('random', 'none', autorskie kinowe: 'luma_dissolve', 'shutter_breath', 'inertia_whip', "
+            "lub dowolne xfade np. 'fade', 'zoomin', 'smoothleft', 'fadeblack' — pełna lista w list_montage_options)."
+        ),
     ),
     transition_duration: float = Field(
         default=0.55,
         ge=0.0,
         le=3.0,
         description="Czas trwania przejścia w sekundach (dla szybkich klipów 0.35–0.6, dla spokojnych 0.7–1.0).",
+    ),
+    transition_whoosh: bool = Field(
+        default=False,
+        description="Czy dodać subtelny kinowy dźwięk przejść ('transition_whoosh' ~220ms) w punktach cięć między klipami.",
+    ),
+    smart_audio_ducking: bool = Field(
+        default=True,
+        description="Automatyczne, płynne przyciszanie muzyki w tle podczas głośnego głosu / akcji klipów (Smart Audio Breath).",
+    ),
+    normalize_clip_audio: bool = Field(
+        default=True,
+        description="Automatyczne wyrównanie głośności między klipami + miękki limiter chroniący przed przesterami.",
+    ),
+    auto_music_start: bool = Field(
+        default=False,
+        description="Autopilot RhythmDNA: jeśli True i music_start=0, lokalnie wyznacza najlepszy drop utworu i startuje 1–2 takty przed nim (0 dodatkowych tokenów).",
+    ),
+    beat_sync: bool = Field(
+        default=False,
+        description="Autopilot RhythmDNA: delikatnie dopasowuje punkty przejść xfade do najbliższych bitów muzyki (wyłącznie lekkie przycięcie końca klipu, bez zmiany prędkości).",
+    ),
+    auto_impact_fx: bool = Field(
+        default=False,
+        description="Autopilot Impact FX: dla klipów bez ręcznych efektów automatycznie dodaje 1 dopasowany efekt (super_impact/punch_shake) w punkcie kulminacji akcji.",
     ),
     video_fade_in: float = Field(default=0.3, ge=0.0, le=5.0, description="Płynne wejście obrazu na starcie (s)."),
     video_fade_out: float = Field(default=0.7, ge=0.0, le=5.0, description="Płynne wygaszenie obrazu na końcu (s)."),
@@ -341,28 +438,36 @@ def render_montage(
         default="auto",
         description="'auto' = automatyczne rozpoznawanie słów z muzyki przez Whisper AI; 'manual' = własny tekst/LRC/SRT/cues.",
     ),
-    lyrics_style: Literal["text_cutout", "light_drift", "kinetic_bold", "neon_glow", "glass_cinema", "karaoke_highlight", "minimal_clean"] = Field(
+    lyrics_style: str = Field(
         default="text_cutout",
-        description="Styl kinetycznych napisów piosenki (domyślnie 'text_cutout' = ciemny kadr poza napisami, wielkie litery płyną przez środek pokazując naturalny kolor klipu).",
+        description="ID stylu kinetycznych napisów (lista w list_montage_options -> lyrics_styles, np. 'text_cutout', 'light_drift', 'kinetic_bold', 'neon_glow', 'glass_cinema', 'karaoke_highlight', 'minimal_clean').",
     ),
-    lyrics_position: Literal["upper", "center", "lower"] = Field(
+    lyrics_position: str = Field(
         default="upper",
-        description="Pozycja napisów na ekranie ('upper' = góra-środek, 'center' = środek, 'lower' = dół-środek).",
+        description="ID pozycji napisów (lista w list_montage_options -> lyrics_positions: 'upper', 'center', 'lower').",
     ),
-    lyrics_accent_color: Literal["white", "cyan", "magenta", "gold", "violet", "lime", "red"] = Field(
+    lyrics_accent_color: str = Field(
         default="cyan",
-        description="Kolor akcentu / poświaty napisów.",
+        description="ID koloru akcentu napisów (lista w list_montage_options -> lyrics_colors, np. 'white', 'cyan', 'magenta', 'gold', 'violet', 'lime', 'red').",
     ),
     lyrics_scale: float = Field(default=1.0, ge=0.6, le=1.6, description="Mnożnik wielkości czcionki napisów (0.6–1.6)."),
     lyrics_offset: float = Field(default=0.0, ge=-3.0, le=3.0, description="Przesunięcie synchronizacji napisów w sekundach."),
     lyrics_language: str | None = Field(default=None, description="Opcjonalny język piosenki dla AI (np. 'en', 'pl')."),
+    lyrics_model_size: str = Field(
+        default="auto",
+        description="Rozmiar modelu Whisper AI dla trybu auto ('auto' = large-v3-turbo na GPU lub small na CPU; albo 'tiny', 'base', 'small', 'medium', 'large-v3', 'large-v3-turbo').",
+    ),
     lyrics_prompt: str | None = Field(default=None, description="Opcjonalna podpowiedź tekstu refrenu dla lepszej dokładności Whispera."),
     lyrics_text: str | None = Field(default=None, description="Opcjonalny tekst ręczny (format 'start-end | słowo', LRC lub SRT)."),
+    lyrics_cues: list[LyricCueInput] | None = Field(
+        default=None,
+        description="Opcjonalna lista dokładnych słów/fraz [{'start', 'end', 'text'}] (np. zwrócona przez transcribe_lyrics po ewentualnej korekcie).",
+    ),
 ) -> dict[str, Any]:
     """
     Renderuje gotowy klip / kompilację MP4 za pomocą silnika Video Montage Studio (Video-Montage).
     Automatycznie obsługuje batching powyżej 12 klipów, efekty Impact FX + SFX,
-    kinetyczne napisy piosenki (Kinetic Lyrics: AI Whisper auto-sync lub ręczne LRC/SRT w 7 stylach)
+    kinetyczne napisy piosenki (Kinetic Lyrics: AI Whisper auto-sync lub ręczne LRC/SRT/cues)
     oraz jeden ciągły podkład muzyczny.
     """
     return render_montage_video(
@@ -394,9 +499,66 @@ def render_montage(
         lyrics_scale=lyrics_scale,
         lyrics_offset=lyrics_offset,
         lyrics_language=lyrics_language,
+        lyrics_model_size=lyrics_model_size,
         lyrics_prompt=lyrics_prompt,
         lyrics_text=lyrics_text,
+        lyrics_cues=[c.model_dump() for c in lyrics_cues] if lyrics_cues is not None else None,
+        transition_whoosh=transition_whoosh,
+        smart_audio_ducking=smart_audio_ducking,
+        normalize_clip_audio=normalize_clip_audio,
+        auto_music_start=auto_music_start,
+        beat_sync=beat_sync,
+        auto_impact_fx=auto_impact_fx,
     )
+
+
+@mcp.tool()
+def auto_create_montage(
+    source_path: str = Field(description="Pełna ścieżka do folderu z klipami LUB pojedynczego długiego pliku wideo."),
+    music_path: str | None = Field(
+        default=None,
+        description="Opcjonalna ścieżka do pliku muzycznego (puste = automatycznie używa jedynego pliku audio z folderu jeśli istnieje).",
+    ),
+    format_preset: Literal["9:16", "16:9", "1:1"] = Field(
+        default="9:16",
+        description="Format wyjściowy: '9:16' (TikTok/Shorts/Reels + Smart Follow), '1:1' (kwadrat + Smart Follow), '16:9' (YouTube).",
+    ),
+    style: Literal["hype", "cinematic", "clean"] = Field(
+        default="hype",
+        description="Styl montażu: 'hype' (inertia_whip + whoosh + auto Impact FX), 'cinematic' (luma_dissolve), 'clean' (shutter_breath).",
+    ),
+    max_clips: int = Field(default=8, ge=1, le=20, description="Maksymalna liczba klipów / highlightów w montażu."),
+    clip_duration: float = Field(default=4.0, ge=1.2, le=20.0, description="Docelowa długość pojedynczego wycinka z długiego filmu (s)."),
+    enable_lyrics: bool = Field(default=False, description="Czy automatycznie wypalić kinetyczne napisy piosenki (Kinetic Lyrics)."),
+    lyrics_style: str = Field(default="text_cutout", description="Styl napisów Kinetic Lyrics (np. 'text_cutout', 'light_drift', 'kinetic_bold')."),
+    lyrics_language: str | None = Field(default=None, description="Opcjonalny język piosenki (np. 'pl', 'en'). Puste = auto."),
+    output_name: str | None = Field(default=None, description="Opcjonalna nazwa pliku MP4."),
+) -> dict[str, Any]:
+    """
+    1-WYWOŁANIOWY AUTOPILOT ROLEK (minimalny koszt tokenów LLM, zero obrazków Vision):
+    przyjmuje folder z klipami lub długi film, lokalnie wycina highlighty Smart Cutem, synchronizuje bity/drop (RhythmDNA),
+    kadruje 9:16/1:1 (ActionLock smart_follow), renderuje gotowy MP4 i zapisuje edytowalny projekt `.ecmix`.
+    """
+    return _auto_create_montage(
+        source_path=source_path,
+        music_path=music_path,
+        format_preset=format_preset,
+        style=style,
+        max_clips=max_clips,
+        clip_duration=clip_duration,
+        enable_lyrics=enable_lyrics,
+        lyrics_style=lyrics_style,
+        lyrics_language=lyrics_language,
+        output_name=output_name,
+    )
+
+
+@mcp.tool()
+def load_edit_recipe(
+    recipe_path: str = Field(description="Pełna ścieżka do pliku projektu Living Edit Recipe (.ecmix)."),
+) -> dict[str, Any]:
+    """Wczytuje plik projektu `.ecmix` i zwraca zwięzłe podsumowanie (klipy, muzyka, ustawienia, napisy, brakujące pliki)."""
+    return _load_edit_recipe(recipe_path=recipe_path)
 
 
 @mcp.tool()
@@ -404,7 +566,7 @@ def preview_montage_result(
     video_path: str = Field(description="Pełna ścieżka do wyrenderowanego pliku MP4."),
     num_frames: int = Field(default=12, ge=4, le=24, description="Liczba klatek kontrolnych na siatce."),
 ) -> dict[str, Any]:
-    """Generuje kontrolny storyboard z gotowego zmontowanego filmu, aby AI mogło wizualnie zweryfikować wynik przez read_file."""
+    """OPCJONALNIE generuje kontrolny storyboard z gotowego zmontowanego filmu (używaj tylko gdy potrzebna wizualna kontrola wyniku)."""
     return _extract_storyboard(
         video_path=video_path,
         start=0.0,
