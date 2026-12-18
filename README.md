@@ -1,8 +1,28 @@
 # 🎬 AI Video Director MCP (`Video-Director-MCP`) — EN / PL
 
+[![MCP Server: Local](https://img.shields.io/badge/MCP-Local_Server-6366f1?logo=modelcontextprotocol&logoColor=white)](#-quick-start-english)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/PHPSmoker/Video-Director-MCP?color=orange&label=Release)](https://github.com/PHPSmoker/Video-Director-MCP/releases/latest)
+[![Platform: Windows / macOS / Linux](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6)](#-quick-start-english)
+[![Docs: EN | PL](https://img.shields.io/badge/Docs-EN%20%7C%20PL-555)](#-szybki-start-polski)
+
 Local **MCP (Model Context Protocol)** server + **AI Director Skill** + **Social Media & Viral Trends Specialist** that turns your AI coding/agent assistant (Antigravity, Claude Desktop, Cursor, etc.) into a **100% local AI video editor**.
 
 Instead of cutting blindly, the AI **detects audio/motion/scene highlights**, **generates optional timestamped JPG storyboards and visually inspects them**, **batch-trims the best moments** (`smart` / `precise` / `lossless`), applies **ActionLock Smart Follow framing, RhythmDNA beat & drop sync, 30+ `xfade` & Organic Optical transitions, Impact FX + SFX, Kinetic Song Lyrics (AI Whisper auto-sync or manual LRC/SRT in 7 styles), Smart Audio Breath ducking, and Living Edit Recipe (`.ecmix`) projects**, and can even run in a **1-call autopilot (`auto_create_montage`)** — all locally via FFmpeg with zero cloud uploads.
+
+<p align="center">
+  <img src="docs/social-preview.png" alt="AI Video Director MCP — Local AI video editing pipeline powered by EventCut Studio and Video Montage Studio" width="880" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/PHPSmoker/Video-Director-MCP/releases/latest"><strong>⬇️ Latest Release</strong></a>
+  &nbsp;&nbsp;•&nbsp;&nbsp;
+  <a href="#-quick-start-english">🇬🇧 Quick Start (EN)</a>
+  &nbsp;&nbsp;•&nbsp;&nbsp;
+  <a href="#-szybki-start-polski">🇵🇱 Szybki start (PL)</a>
+  &nbsp;&nbsp;•&nbsp;&nbsp;
+  <a href="https://github.com/PHPSmoker">🧩 PHPSmoker Studio Ecosystem</a>
+</p>
 
 ---
 
@@ -210,6 +230,12 @@ Nigdy. Przycięte wycinki trafiają do roboczego folderu sesji (`work/trimmed/`)
 
 Tak! Obie aplikacje ([Video-Trimmer](https://github.com/PHPSmoker/Video-Trimmer) oraz [Video-Montage](https://github.com/PHPSmoker/Video-Montage)) to pełnoprawne, samodzielne aplikacje z nowoczesnym interfejsem webowym PL/EN — ten serwer MCP pozwala dodatkowo oddać ich silniki pod kontrolę agenta AI.
 </details>
+
+---
+
+## 🧩 Part of PHPSmoker Studio
+
+**[AI Video Director MCP](https://github.com/PHPSmoker/Video-Director-MCP)** is part of the **[PHPSmoker Studio](https://github.com/PHPSmoker)** local-first open-source video ecosystem alongside **[EventCut Studio](https://github.com/PHPSmoker/Video-Trimmer)** and **[Video Montage Studio](https://github.com/PHPSmoker/Video-Montage)**.
 
 ---
 
